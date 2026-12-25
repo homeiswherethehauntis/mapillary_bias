@@ -48,7 +48,7 @@ FEATURE_COLS = [
     "indicator_NS-SeC_unemployed",
     "indicator_NS-SeC_students",
 ]
-COORD_COLS = ["LAT", "LONG"]  # keep in output tables if you want, but not used in training
+COORD_COLS = ["LSOA21CD", "BNG_E", "BNG_N", "LAT", "LONG"]  # output only
 
 # Basic checks
 need_cols = set(FEATURE_COLS + COORD_COLS + ["ClusterType"])
@@ -63,6 +63,8 @@ y_raw = df["ClusterType"].astype(str).copy()
 le = LabelEncoder()
 y = le.fit_transform(y_raw)
 classes = le.classes_.tolist()
+if classes != ["high", "low"]:
+    raise ValueError(f"Expected only significant high and low cluster members, got {classes}")
 print(f"[LABELS] {classes}")
 
 # Save classes
@@ -104,6 +106,8 @@ y_pred = clf.predict(X_val[FEATURE_COLS])
 metrics_lines = []
 acc = accuracy_score(y_val, y_pred)
 metrics_lines.append(f"Accuracy: {acc:.6f}")
+majority = np.bincount(y_train).argmax()
+metrics_lines.append(f"Majority-class accuracy: {np.mean(y_val == majority):.6f}")
 
 auc = None
 try:
@@ -140,6 +144,7 @@ try:
     if proba.shape[1] == 2 and "high" in classes:
         high_idx = classes.index("high")
         val_results["Prob_high"] = proba[:, high_idx]
+        val_results["Prob_low"] = proba[:, classes.index("low")]
 except Exception:
     pass
 

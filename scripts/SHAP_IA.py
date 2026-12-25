@@ -48,6 +48,10 @@ print(f"sv.shape = {sv.shape} | X_val.shape = {X_val.shape}")
 print("Explaining: P(low) (class index = 1)")
 
 shap_values_low = sv[:, :, IDX_LOW]
+np.testing.assert_allclose(
+    explainer.expected_value[IDX_LOW] + shap_values_low.sum(axis=1),
+    rf_model.predict_proba(X_val)[:, IDX_LOW], atol=1e-7, rtol=0,
+)
 print(f"shap_values_low.shape = {shap_values_low.shape}")
 
 # SHAP summary plot 
@@ -62,5 +66,11 @@ plt.close()
 print("Saving SHAP outputs...")
 np.save(SHAP_VALUES_NPY, shap_values_low)
 X_val.to_csv(SHAP_XVAL_CSV, index=False)
+mean_abs = np.abs(shap_values_low).mean(axis=0)
+pd.DataFrame({
+    "feature": X_val.columns,
+    "mean_abs_shap": mean_abs,
+    "percent_abs_shap": 100 * mean_abs / mean_abs.sum(),
+}).to_csv(OUTPUT_DIR / "importance.csv", index=False)
 
 print(f"Done. Outputs saved to: {OUTPUT_DIR}")

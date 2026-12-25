@@ -1,12 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
-# Draw boxplots of pairwise SHAP interaction value distributions
-# Requirements (same as just now):
-# - NO proprietary font (use default font)
-# - Force all-black text/axes (avoid seaborn grey)
-# - Repo-friendly paths (relative)
-# - Export PDF + SVG (journal)
+# Fig. S2: distribution of each pairwise SHAP interaction in probability units.
 
 from pathlib import Path
 
@@ -25,14 +20,7 @@ FILE_INTER_RAW = (
     ROOT / "outputs" / "SHAP_INTERACTION" / "IP"
     / "shap_inter_raw_low.npy"
 )
-FILE_MASK = (
-    ROOT / "outputs" / "SHAP_INTERACTION" / "IP" / "interaction"
-    / "shap_mask_low.npy"
-)  # optional; not used unless you need it later
-FILE_SIGNED = (
-    ROOT / "outputs" / "SHAP_INTERACTION" / "IP" / "interaction"
-    / "shap_signed_sum_low.csv"
-)
+FILE_SIGNED = FILE_INTER_RAW.with_name("shap_signed_mean_low.csv")
 
 OUT_DIR = ROOT / "outputs" / "figures"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -86,42 +74,45 @@ feature_name_map = {
 interaction_values = np.load(FILE_INTER_RAW)  # (n_samples, n_feat, n_feat)
 
 df_signed = pd.read_csv(FILE_SIGNED, index_col=0)
-cols_long = list(df_signed.columns)  # use this to keep the same order as your matrix figure
+cols_long = list(df_signed.columns)  # same order as the interaction tensor
 
 short_names = [feature_name_map.get(c, c) for c in cols_long]
 n_feat = interaction_values.shape[1]
 
 
 if len(short_names) != n_feat:
-    fallback = list(feature_name_map.keys())[:n_feat]
-    short_names = [feature_name_map.get(c, c) for c in fallback]
+    raise ValueError("Interaction matrix and feature names do not agree")
+np.testing.assert_allclose(df_signed.values, interaction_values.mean(axis=0), atol=1e-12)
 
 
 # Build long table
 
 records = []
+mean_abs = {}
 for i in range(n_feat):
     for j in range(i + 1, n_feat):
-        pair = f"{short_names[i]} & {short_names[j]}"
+        pair = f"{short_names[i]} × {short_names[j]}"
         vals = interaction_values[:, i, j]
+        mean_abs[pair] = np.abs(vals).mean()
         records.extend([(pair, float(v)) for v in vals])
 
 df_box = pd.DataFrame(records, columns=["Pair", "SHAP Interaction Value"])
 
 
-pair_order = df_box["Pair"].drop_duplicates().tolist()
+pair_order = sorted(mean_abs, key=mean_abs.get, reverse=True)
 
 
 # Plot
 
 cm = 1 / 2.54
-fig, ax = plt.subplots(figsize=(10 * cm, 8 * cm))
+fig, ax = plt.subplots(figsize=(10 * cm, 11 * cm))
 
 sns.boxplot(
-    x="Pair",
-    y="SHAP Interaction Value",
+    y="Pair",
+    x="SHAP Interaction Value",
     data=df_box,
     order=pair_order,
+    orient="h",
     showfliers=False,
     ax=ax,
     boxprops=dict(facecolor="none", edgecolor="black", linewidth=0.6),
@@ -130,19 +121,19 @@ sns.boxplot(
     capprops=dict(color="black", linewidth=0.6),
 )
 
-# Reference line y=0
-ax.axhline(0.0, color="red", linestyle="--", linewidth=1.0, zorder=0)
+# Reference line x=0
+ax.axvline(0.0, color="red", linestyle="--", linewidth=1.0, zorder=0)
 
 # Titles/labels
 ax.set_title(
     "Distribution of SHAP Interactions Across Variable Pairs",
     fontsize=8, color="black", pad=4
 )
-ax.set_xlabel("")
-ax.set_ylabel("SHAP Interaction Value", fontsize=8, color="black")
+ax.set_ylabel("")
+ax.set_xlabel("SHAP interaction value", fontsize=8, color="black")
+ax.set_axisbelow(True)
+ax.grid(axis="y", linestyle=":", linewidth=0.45, color="#cccccc")
 
-# X tick rotation
-ax.set_xticklabels(ax.get_xticklabels(), rotation=45, ha="right")
 for lbl in ax.get_xticklabels() + ax.get_yticklabels():
     lbl.set_color("black")
 
@@ -166,5 +157,5 @@ fig.savefig(OUT_PDF, bbox_inches="tight", pad_inches=0)
 fig.savefig(OUT_SVG, bbox_inches="tight", pad_inches=0)
 
 plt.close(fig)
-print("✅ Saved:", OUT_PDF)
-print("✅ Saved:", OUT_SVG)
+print("[DONE] Saved:", OUT_PDF)
+print("[DONE] Saved:", OUT_SVG)

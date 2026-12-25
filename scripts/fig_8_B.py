@@ -19,6 +19,8 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 from matplotlib import colors as mpl_colors
 from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.collections import LineCollection
+from fig_S3 import regional_outlines, slope_cmap
 
 
 #  Paths & parameters
@@ -31,7 +33,7 @@ BOUNDARY_PATH = (
     / "regions_wales_england.geojson"
 )
 
-DATA_BASE = ROOT / "outputs" / "ICE" / "IA"
+DATA_BASE = ROOT / "outputs" / "ICE" / "IA" / "ICE_manual_output"
 OUT_DIR = ROOT / "outputs" / "figures"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -68,6 +70,7 @@ mpl.rcParams.update({
 
 custom_colors = ["#7CC0A2", "#DAEBD0", "white", "#D5EDF9", "#9294BB"]
 cmap_cont = LinearSegmentedColormap.from_list("custom_sym", custom_colors, N=256)
+cmap_cont = slope_cmap(cmap_cont, alpha=0.95)
 
 
 # Features & labels
@@ -94,9 +97,7 @@ rename_dict = {
 
 # Basemap
 
-region = gpd.read_file(BOUNDARY_PATH)
-if region.crs is None:
-    region = region.set_crs(epsg=27700)
+region = regional_outlines(BOUNDARY_PATH)
 
 
 # North arrow + scalebar
@@ -106,22 +107,21 @@ def draw_north_arrow_and_scalebar(ax):
     y0, y1 = ax.get_ylim()
 
 
-    cx = x1 - (x1 - x0) * 0.05
-    cy = y1 - (y1 - y0) * 0.05
-    ax.plot([cx, cx], [cy - 10000, cy + 10000], color="black", lw=1.0, zorder=10)
-    ax.plot([cx - 10000, cx + 10000], [cy, cy], color="black", lw=1.0, zorder=10)
-    ax.text(cx, cy + 15000, "N", ha="center", va="bottom", fontsize=8, color="black", zorder=11)
+    cx = x0 + (x1 - x0) * 0.13
+    cy = y0 + (y1 - y0) * 0.74
+    ax.fill([cx - 16000, cx, cx + 16000, cx],
+            [cy, cy + 65000, cy, cy + 12000], color="black")
+    ax.text(cx, cy + 75000, "N", ha="center", va="bottom", fontsize=8)
 
-
-    scale_start = x1 - 120000
-    scale_end = x1 - 20000
-    scale_y = y0 + 2000
-    ax.plot([scale_start, scale_end], [scale_y, scale_y], color="black", lw=0.5, zorder=10)
-    ax.plot([scale_start, scale_start], [scale_y - 100, scale_y + 10000], color="black", lw=0.5, zorder=10)
-    ax.plot([scale_end, scale_end], [scale_y - 100, scale_y + 10000], color="black", lw=0.5, zorder=10)
+    scale_start = x0 + 230000
+    scale_end = scale_start + 100000
+    scale_y = cy + 5000
+    ax.plot([scale_start, scale_end], [scale_y, scale_y], color="black", lw=0.8)
+    for x in (scale_start, scale_end):
+        ax.plot([x, x], [scale_y, scale_y + 14000], color="black", lw=0.8)
     ax.text(
         (scale_start + scale_end) / 2,
-        scale_y + 10000,
+        scale_y + 16000,
         "100 km",
         ha="center",
         va="bottom",
@@ -133,32 +133,36 @@ def draw_north_arrow_and_scalebar(ax):
 
 # Layout
 
-fig, axes = plt.subplots(nrows=2, ncols=4, figsize=(16 / 2.54, 14 / 2.54))
+fig, axes = plt.subplots(nrows=2, ncols=4, figsize=(19 / 2.54, 8 / 2.54))
 axes = axes.flatten()
-plt.subplots_adjust(wspace=0.05, hspace=0.05)
+plt.subplots_adjust(wspace=0.45, hspace=0.28)
+axes[0].axis("off")
+axes[0].set_xlim(0, 582000)
+axes[0].set_ylim(0, 660000)
+axes[0].set_aspect("equal")
+axes[0].set_title("B. IA", loc="left", weight="bold")
+draw_north_arrow_and_scalebar(axes[0])
 
 
 # Main loop
 
 for i, feature in enumerate(feature_cols):
-    ax = axes[i]
+    ax = axes[i + 1]
 
     p = DATA_BASE / label / feature / f"slopes_{feature}_{label}.csv"
     short = rename_dict.get(feature, feature)
 
     if not p.exists():
-        ax.axis("off")
-        ax.set_title(f"{short} (missing)", fontsize=8, color="black")
-        continue
+        raise FileNotFoundError(f"Run ICE_IA.py first: {p}")
 
     df = pd.read_csv(p)
 
 
     gdf_pts = gpd.GeoDataFrame(
         df,
-        geometry=gpd.points_from_xy(df["LONG"], df["LAT"]),
-        crs="EPSG:4326",
-    ).to_crs(region.crs)
+        geometry=gpd.points_from_xy(df["BNG_E"], df["BNG_N"]),
+        crs="EPSG:27700",
+    )
 
 
     m = float(np.nanmax(np.abs(gdf_pts["slope"].to_numpy(dtype=float))))
@@ -174,44 +178,34 @@ for i, feature in enumerate(feature_cols):
         column="slope",
         cmap=cmap_cont,
         norm=norm,
-        markersize=1.2,
-        alpha=0.95,
+        markersize=1.69**2,
+        linewidth=0,
         legend=False,
         zorder=2,
     )
-    region.boundary.plot(ax=ax, linewidth=0.15, edgecolor="black", zorder=6)
+    ax.add_collection(LineCollection(region, linewidth=0.15, colors="black", zorder=6))
 
     ax.set_title(short, fontsize=8, color="black")
     ax.axis("off")
 
 
-    draw_north_arrow_and_scalebar(ax)
+    ax.set(xlim=(80000, 662000), ylim=(3500, 663500), aspect="equal")
 
 
-    cax = ax.inset_axes([0.18, -0.11, 0.64, 0.035], transform=ax.transAxes)
+    cax = ax.inset_axes([1.05, 0.15, 0.06, 0.70], transform=ax.transAxes)
     sm = plt.cm.ScalarMappable(norm=norm, cmap=cmap_cont)
     sm.set_array([])
 
-    ticks = np.linspace(vmin, vmax, 5)
+    ticks = np.linspace(vmin, vmax, 3)
     if 0.0 not in np.round(ticks, 12):
         ticks = np.sort(np.unique(np.append(ticks, 0.0)))
 
-    cbar = plt.colorbar(sm, cax=cax, orientation="horizontal", ticks=ticks, format="%.2f")
+    cbar = plt.colorbar(sm, cax=cax, orientation="vertical", ticks=ticks, format="%.2f")
     cbar.ax.tick_params(labelsize=7, width=0.5, length=2, colors="black")
-    for t in cbar.ax.get_xticklabels():
-        t.set_fontsize(7)
-        t.set_rotation(45)
-        t.set_ha("right")
-        t.set_color("black")
-
 
     for spine in cax.spines.values():
         spine.set_linewidth(0.5)
         spine.set_edgecolor("black")
-
-
-for j in range(len(feature_cols), len(axes)):
-    fig.delaxes(axes[j])
 
 
 # Save
@@ -223,5 +217,5 @@ fig.savefig(out_pdf, bbox_inches="tight", pad_inches=0)
 fig.savefig(out_svg, bbox_inches="tight", pad_inches=0)
 
 plt.close(fig)
-print("✅ Saved:", out_pdf)
-print("✅ Saved:", out_svg)
+print("[DONE] Saved:", out_pdf)
+print("[DONE] Saved:", out_svg)

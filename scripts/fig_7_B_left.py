@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FILE_SIGNED = (
     ROOT
     / "outputs" / "SHAP_INTERACTION" / "IA"
-    / "shap_signed_sum_low.csv"
+    / "shap_signed_mean_low.csv"
 )
 OUT_DIR = ROOT / "outputs" / "figures"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -82,11 +82,14 @@ if missing:
         "Please check the CSV row/column names and feature_name_map."
     )
 
-df_total = df_total.loc[short_order, short_order].astype(float)
+# A displayed value of 1 corresponds to a probability contribution of 0.001.
+df_total = 1000 * df_total.loc[short_order, short_order].astype(float)
+limit = 15.0  # common symmetric scale for IP, IA and IR
+labels = df_total.map(lambda v: f"{v:.4f}" if abs(v) < 0.005 else f"{v:.2f}")
 
 # Mask upper triangle + diagonal
 mask = np.triu(np.ones_like(df_total, dtype=bool), k=0)
-np.fill_diagonal(df_total.values, np.nan)
+
 
 
 # Custom colormap
@@ -105,19 +108,22 @@ fig, ax = plt.subplots(figsize=(8 * cm, 8 * cm))
 
 hm = sns.heatmap(
     df_total,
-    annot=True,
-    fmt=".2f",
+    annot=labels,
+    fmt="",
+    annot_kws={"fontsize": 6.5},
+    vmin=-limit,
+    vmax=limit,
     cmap=custom_cmap,
     center=0,
     square=True,
     linewidths=0,
     mask=mask,
     cbar_kws={
-        "label": "Total SHAP Interaction Value",
+        "label": "Mean signed SHAP interaction (×0.001)",
         "shrink": 0.85,
         "aspect": 40,          
         "orientation": "horizontal",
-        "pad": 0.10            
+        "pad": 0.15
     },
     ax=ax
 )
@@ -132,7 +138,7 @@ ax.set_xticklabels(ax.get_xticklabels(), rotation=45, ha="right", color="black")
 ax.set_yticklabels(ax.get_yticklabels(), rotation=0, color="black")
 
 # Title
-ax.set_title("Total SHAP Interaction Matrix", fontsize=8, color="black", pad=4)
+ax.set_title("Mean signed SHAP interaction", fontsize=8, color="black", pad=4)
 
 # Axes spines
 for s in ax.spines.values():
@@ -164,6 +170,6 @@ plt.tight_layout()
 fig.savefig(OUT_PDF, bbox_inches="tight", pad_inches=0)
 fig.savefig(OUT_SVG, bbox_inches="tight", pad_inches=0)
 
-plt.show()
-print("✅ Saved:", OUT_PDF)
-print("✅ Saved:", OUT_SVG)
+plt.close(fig)
+print("[DONE] Saved:", OUT_PDF)
+print("[DONE] Saved:", OUT_SVG)

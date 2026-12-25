@@ -1,6 +1,6 @@
 [Input]
 ;case data filename
-CaseFile=D:\0RQ1data\correct\work\data\satscan_input_IA\IA.cas
+CaseFile=IA.cas
 ;control data filename
 ControlFile=
 ;time precision (0=None, 1=Year, 2=Month, 3=Day, 4=Generic)
@@ -10,9 +10,9 @@ StartDate=2000/1/1
 ;study period end date (YYYY/MM/DD)
 EndDate=2000/12/31
 ;population data filename
-PopulationFile=D:\0RQ1data\correct\work\data\satscan_input_IA\IA.pop
+PopulationFile=IA.pop
 ;coordinate data filename
-CoordinatesFile=D:\0RQ1data\correct\work\data\satscan_input_IA\IA.geo
+CoordinatesFile=IA.geo
 ;use grid file? (y/n)
 UseGridFile=n
 ;grid data filename
@@ -34,7 +34,7 @@ TimeAggregationLength=1
 
 [Output]
 ;analysis main results output filename
-ResultsFile=D:\0RQ1data\correct\work\data\satscan_input_IA\IA.txt
+ResultsFile=IA.txt
 ;output Google Earth KML file (y/n)
 OutputGoogleEarthKML=n
 ;output shapefiles (y/n)
@@ -242,7 +242,7 @@ PowerEvaluationsSimulationOutputFilename=
 
 [Spatial Output]
 ;automatically launch map viewer - gui only (y/n)
-LaunchMapViewer=y
+LaunchMapViewer=n
 ;create compressed KMZ file instead of KML file (y/n)
 CompressKMLtoKMZ=n
 ;whether to include cluster locations kml output (y/n)

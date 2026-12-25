@@ -2,20 +2,13 @@
 # -*- coding: utf-8 -*-
 
 from pathlib import Path
-import re
 
 import numpy as np
 import pandas as pd
-import geopandas as gpd
-from shapely.geometry import Point
-from shapely import affinity
 
 # Paths
 ROOT = Path(__file__).resolve().parents[1]
-
-SHP_PATH = ROOT / "data" / "LSOA_joined_remodeling_noShapeArea.shp"
-CSV_PATH = ROOT / "data" / "LSOA_joined_remodeling_rate.csv"
-COL_TXT_PATH = ROOT / "data" / "satscan_input_IA" / "IA.col.txt"
+CSV_PATH = ROOT / "data" / "LSOA_revised.csv"
 
 # Output directory
 OUT_DIR = ROOT / "outputs" / "OCI" / "IA"
@@ -23,171 +16,53 @@ OUT_DIR.mkdir(parents=True, exist_ok=True)
 OUT_PATH = OUT_DIR / "OCI_results.csv"
 
 # Settings
-GROUP_VARS = [
-    "indicator_sex_female",
-    "indicator_Ethnic_nonwhite",
-    "indicator_education_noqualification",
-    "indicator_age_elder",
-    "indicator_age_children",
-    "indicator_NS_SeC_unemployed",
-    "indicator_NS_SeC_students",
-]
+GROUP_VARS = {
+    "FP": "Sex Female",
+    "NWP": "Ethnic Nonwhite",
+    "NQP": "Education Noqualification",
+    "EP": "Age Elder",
+    "CP": "Age Children",
+    "UEP": "Ns Sec Unemployed",  # NS-SEC: never worked or long-term unemployed
+    "SP": "Ns Sec Students",
+}
 
 JOIN_KEY = "LSOA21CD"
-POP_COL = "POPULATION"
-
-# Helpers
-def create_circle(x: float, y: float, radius: float, resolution: int = 100):
-    """
-    Create a shapely Polygon representing a circle from SaTScan output.
-    """
-    return affinity.scale(Point(x, y).buffer(1, resolution=resolution), radius, radius)
-
-def normalize_population_column(gdf: gpd.GeoDataFrame, pop_col: str) -> gpd.GeoDataFrame:
-    """
-    Fix duplicate population columns (e.g., POPULATION_x, POPULATION_y) resulting from merges.
-    """
-    x, y = f"{pop_col}_x", f"{pop_col}_y"
-    if x in gdf.columns and y in gdf.columns:
-        
-        same = (gdf[x].fillna(-1) == gdf[y].fillna(-1)).all()
-        if same:
-            gdf = gdf.rename(columns={x: pop_col}).drop(columns=[y])
-        else:
-            
-            gdf = gdf.drop(columns=[x]).rename(columns={y: pop_col})
-    elif x in gdf.columns:
-        gdf = gdf.rename(columns={x: pop_col})
-    elif y in gdf.columns:
-        gdf = gdf.rename(columns={y: pop_col})
-    return gdf
+POP_COL = "population"
 
 # Main Execution
 def main():
-    print(f"Running OCI calculation for IP...")
-    print(f"Reading shapefile: {SHP_PATH}")
-    gdf = gpd.read_file(SHP_PATH)
-    
+    print("Running OCI calculation for IA...")
     print(f"Reading CSV: {CSV_PATH}")
-    df_csv = pd.read_csv(CSV_PATH)
+    df = pd.read_csv(CSV_PATH, index_col=JOIN_KEY)
+    if not df.index.is_unique:
+        raise ValueError("Expected one row per LSOA.")
 
-    
-    cols_to_merge = [JOIN_KEY, POP_COL] + GROUP_VARS
-    gdf = gdf.merge(df_csv[cols_to_merge], on=JOIN_KEY, how="left")
-    gdf = normalize_population_column(gdf, POP_COL)
+    # Use formal members of significant low-rate clusters for Figure 4.
+    # Polygon–circle intersections are a sensitivity check only (Table S1).
+    low_mask = df["IA_class"].eq("low")
+    circle_mask = df["IA_circle_low"].eq(1)
+    if not low_mask.any() or not circle_mask.any():
+        raise ValueError("Missing low-rate cluster members.")
+    if not df[POP_COL].gt(0).all() or not df[list(GROUP_VARS)].notna().all().all():
+        raise ValueError("Check population and Census shares.")
 
-    
-    gdf[POP_COL] = gdf[POP_COL].fillna(0)
-    for v in GROUP_VARS:
-        gdf[v] = gdf[v].fillna(0)
+    print(f"Low-rate cluster population: {df.loc[low_mask, POP_COL].sum()}")
+    print(f"Total population: {df[POP_COL].sum()}")
 
-    
-    # Read and parse SaTScan cluster file (.col.txt)
-    
-    print(f"Parsing SaTScan clusters from: {COL_TXT_PATH}")
-    cluster_rows = []
-    with open(COL_TXT_PATH, "r", encoding="utf-8") as f:
-        for line in f:
-            
-            parts = re.split(r"\s{2,}", line.strip())
-            if len(parts) < 15:
-                continue
-            
-          
-            try:
-                cluster_rows.append(
-                    {
-                        "ClusterID": int(parts[0]),
-                        "X": float(parts[2]),
-                        "Y": float(parts[3]),
-                        "Radius": float(parts[4]),
-                        "RelativeRisk": float(parts[14]),
-                    }
-                )
-            except (ValueError, IndexError):
-                continue
-
-    df_cluster = pd.DataFrame(cluster_rows)
-    if df_cluster.empty:
-        print("No clusters found or file format issue.")
-        return
-
-   
-    df_cluster["geometry"] = df_cluster.apply(
-        lambda r: create_circle(r["X"], r["Y"], r["Radius"]),
-        axis=1,
-    )
-    gdf_cluster = gpd.GeoDataFrame(df_cluster, geometry="geometry", crs=gdf.crs)
-
-
-    low_risk = gdf_cluster[gdf_cluster["RelativeRisk"] <= 1]
-    
-    
-    if not low_risk.empty:
-        try:
-            low_union = low_risk.geometry.union_all()
-        except AttributeError:
-            low_union = low_risk.geometry.unary_union
-        
-        # Flag LSOAs that intersect with the low-risk union
-        gdf["is_low_rep"] = gdf.geometry.intersects(low_union).astype(int)
-    else:
-        print("Warning: No low-risk clusters (RR <= 1) found.")
-        gdf["is_low_rep"] = 0
-        low_union = None
-
-
-    
-    ori_results = []
-    low_mask = gdf["is_low_rep"] == 1
-    
-    # Total population in the Low-Risk areas vs Global
-    low_pop_sum = gdf.loc[low_mask, POP_COL].sum()
-    total_pop_sum = gdf[POP_COL].sum()
-
-    print(f"Low-risk area population: {low_pop_sum}")
-    print(f"Total area population:    {total_pop_sum}")
-
-    for var in GROUP_VARS:
-        group_name = var.replace("indicator_", "").replace("_", " ").title()
-
-
-        
-        count_col = f"{var}_count"
-        gdf[count_col] = gdf[var] * gdf[POP_COL]
-
-
-        if low_pop_sum > 0:
-            p_low = gdf.loc[low_mask, count_col].sum() / low_pop_sum
-        else:
-            p_low = np.nan
-
-
-        if total_pop_sum > 0:
-            p_total = gdf[count_col].sum() / total_pop_sum
-        else:
-            p_total = np.nan
-
-
-        if pd.notna(p_low) and pd.notna(p_total) and p_total > 0:
-            oci = p_low / p_total
-        else:
-            oci = np.nan
-        
-        ori_results.append((group_name, oci))
-
+    # Weight the unrounded Census shares by the number of residents.
+    # Include all LSOAs, even those outside clusters, in the reference.
+    results = []
+    for var, group_name in GROUP_VARS.items():
+        p_total = np.average(df[var], weights=df[POP_COL])
+        p_low = np.average(df.loc[low_mask, var], weights=df.loc[low_mask, POP_COL])
+        p_circle = np.average(df.loc[circle_mask, var], weights=df.loc[circle_mask, POP_COL])
+        results.append((group_name, p_low / p_total, p_circle / p_total))
 
     # Output
-
-    print("\nOCI Results (Group Prevalence in Low-Risk / Global Prevalence):")
-    print("-" * 60)
-    for group_name, val in ori_results:
-        print(f"{group_name: <30}: {val:.4f}" if pd.notna(val) else f"{group_name: <30}: NaN")
-
-
-    ori_df = pd.DataFrame(ori_results, columns=["Group", "OCI"])
+    print(f"LSOAs: {low_mask.sum()} formal, {circle_mask.sum()} circle")
+    ori_df = pd.DataFrame(results, columns=["Group", "OCI", "OCI_circle"])
+    print(ori_df.to_string(index=False))
     ori_df.to_csv(OUT_PATH, index=False, encoding="utf-8-sig")
-
     print(f"\nSaved OCI results to: {OUT_PATH}")
 
 if __name__ == "__main__":

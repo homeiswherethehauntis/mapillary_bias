@@ -46,7 +46,7 @@ df["Color"] = df["OCI"].apply(lambda x: COL_HIGH if x > 1 else COL_LOW)
 
 # Plot
 cm = 1 / 2.54
-fig, ax = plt.subplots(figsize=(8 * cm, 8 * cm))
+fig, ax = plt.subplots(figsize=(6 * cm, 9 * cm))
 
 bars = ax.barh(
     y=df["GroupShort"],
@@ -58,9 +58,9 @@ bars = ax.barh(
 
 for bar, oci in zip(bars, df["OCI"].values):
     ax.text(
-        bar.get_width() + 0.002,
+        bar.get_width() + 0.025,
         bar.get_y() + bar.get_height() / 2,
-        f"{oci:.2f}",
+        f"{oci:.4f}" if 0 < abs(oci - 1) < 0.0005 else f"{oci:.3f}",
         va="center",
         ha="left",
         fontsize=8,
@@ -70,12 +70,9 @@ for bar, oci in zip(bars, df["OCI"].values):
 # Reference line at OCI = 1.0
 ax.axvline(1.0, color="black", linestyle="--", linewidth=1.0, zorder=0)
 
-# X limits with padding
-xmin = float(min(df["OCI"].min(), 1.0))
-xmax = float(max(df["OCI"].max(), 1.0))
-rng = max(xmax - xmin, 0.1)
-pad = rng * 0.08
-ax.set_xlim(xmin - pad, xmax + pad)
+# Use the same scale in A, B and C.
+ax.set_xlim(0, 1.5)
+ax.set_xticks([0, 0.5, 1.0, 1.5], ["0", "0.5", "1.0", "1.5"])
 
 ax.set_xlabel("OCI", fontsize=8, color="black")
 
@@ -89,6 +86,7 @@ ax.spines["top"].set_visible(False)
 ax.spines["right"].set_visible(False)
 
 ax.invert_yaxis()
+ax.set_title("B. IA", loc="left", fontsize=10, fontweight="bold")
 
 plt.tight_layout()
 

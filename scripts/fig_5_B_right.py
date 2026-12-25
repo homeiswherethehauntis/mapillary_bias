@@ -4,6 +4,7 @@
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import matplotlib.pyplot as plt
 
 # Paths
@@ -45,7 +46,9 @@ feature_map = {
     "indicator_NS-SeC_unemployed": "UEP",
     "indicator_NS-SeC_students": "SP",
 }
-short_labels = list(feature_map.values())
+# The optional share plot uses the same model column order as Fig. 5.
+columns = pd.read_csv(SHAP_PATH.with_name("shap_X_val.csv"), nrows=0).columns
+short_labels = [feature_map[c] for c in columns]
 
 color_list = ["#1c1658", "#157673", "#4da6a6", "#82a6cb", "#692168", "#805da4", "#d6c0e0"]
 
@@ -155,4 +158,4 @@ ax.set_ylim(-1.45, 1.45)
 fig.savefig(OUT_PDF, bbox_inches="tight", pad_inches=0)
 fig.savefig(OUT_SVG, bbox_inches="tight", pad_inches=0)
 
-plt.show()
+plt.close(fig)

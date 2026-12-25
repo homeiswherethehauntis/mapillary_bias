@@ -3,6 +3,7 @@
 
 from pathlib import Path
 import geopandas as gpd
+import pandas as pd
 import matplotlib.pyplot as plt
 import mapclassify
 import numpy as np
@@ -15,88 +16,54 @@ ROOT = Path(__file__).resolve().parents[1]
 
 SHP_PATH = ROOT / "data" / "LSOA_joined_remodeling.shp"
 BOUNDARY_PATH = ROOT / "data" / "Regions_December_2021_EN_BFC_2022_-2718764585271217414" / "regions_wales_england.geojson"
-CITY_PATH = ROOT / "data" / "UACC_Dec_2016_FEB_in_the_United_Kingdom_2022_4012563770868598386" / "cities9_point.shp"
-CITY_NAME_FIELD = "uacc16nm"
+CSV_PATH = ROOT / "data" / "LSOA_revised.csv"
 
-OUTDIR = ROOT / "outputs" / "figures" 
+OUTDIR = ROOT / "outputs" / "figures"
 OUTDIR.mkdir(parents=True, exist_ok=True)
 
 OUT_PDF = OUTDIR / "fig_2_A.pdf"
 OUT_SVG = OUTDIR / "fig_2_A.svg"
 
 # Settings (default Matplotlib font; no external fonts)
-RENAME_CITY = {
-    "Bristol, City of": "Bristol",
-    "City of London": "London",
-}
-
 VARIABLES = [
-    ("NUMPOINTS", "IC"),
-    ("rate", "IP"),
-    ("IA", "IA"),
+    ("IC", "Images per LSOA"),
+    ("IP", "Images per resident"),
+    ("IA", "Images per km²"),
+    ("IR", "Images per road km"),
 ]
-
-CUSTOM_COLORS = ["#7CC0A2", "#DAEBD0", "#D5EDF9", "#9294BB"]
+CUSTOM_COLORS = ["#D7EACF", "#B9DFF3", "#87ADD0", "#898FBF"]
 CMAP = ListedColormap(CUSTOM_COLORS)
+BOUNDARY_COLOR = "#353538"
+LONDON_BBOX = (495000, 156000, 565000, 205000)
 
-BOUNDARY_COLOR = "#000000"
-LABEL_DX_BASE, LABEL_DY_BASE = 100, 100
-
-OFFSETS = {
-    "North East": (8000, -30000),
-    "North West": (-10000, 8000),
-    "Yorkshire and The Humber": (8000, -6000),
-    "East Midlands": (6000, -4000),
-    "West Midlands": (-6000, -20000),
-    "East of England": (12000, 2000),
-    "London": (8000, 25000),
-    "South East": (25000, -35000),
-    "South West": (-25000, -6000),
-    "Wales": (-8000, -18000),
-}
-
-# Load data
-gdf = gpd.read_file(SHP_PATH, encoding="ISO-8859-1").to_crs(epsg=27700)
+# Load geometry only. The original polygon attributes predate image ID deduplication.
+gdf = gpd.read_file(SHP_PATH, columns=["LSOA21CD"], encoding="ISO-8859-1").to_crs(epsg=27700)
 gdf_boundary = gpd.read_file(BOUNDARY_PATH).to_crs(epsg=27700)
-gdf_city = gpd.read_file(CITY_PATH).to_crs(epsg=27700)
-
-labels_gdf = gdf_boundary.dissolve(by="RGN21NM", as_index=False)[["RGN21NM", "geometry"]]
-
-gdf_city["label_name"] = gdf_city[CITY_NAME_FIELD].astype(str).replace(RENAME_CITY)
-gdf_city = gdf_city.drop_duplicates(subset=["label_name"]).copy()
-
-manual_city_offsets = {n: (0, 0) for n in gdf_city["label_name"]}
-manual_city_offsets.update(
-    {
-        "Newcastle upon Tyne": (-40000, 8000),
-        "Manchester": (-30000, 8000),
-        "Liverpool": (-30000, -20000),
-        "Sheffield": (8000, -6000),
-        "Nottingham": (-30000, 9000),
-        "Birmingham": (-30000, 8000),
-        "Cardiff": (-20000, 9000),
-        "Bristol": (8000, -6000),
-    }
-)
-
-lon_pt = gdf_city.loc[gdf_city["label_name"] == "London"].geometry.iloc[0]
-cx, cy = lon_pt.x, lon_pt.y
-LONDON_BBOX = (cx - 35000, cy - 30000, cx + 35000, cy + 30000)
+rates = pd.read_csv(CSV_PATH, float_precision="round_trip")
+gdf = gdf.merge(rates[["LSOA21CD", "IC", "IP", "IA", "IR"]], on="LSOA21CD", how="left", validate="one_to_one")
+if len(gdf) != len(rates) or gdf[["IC", "IP", "IA", "IR"]].isna().any().any():
+    raise ValueError("Check LSOA codes and rates.")
+# Simplification is for display only, never for constructing spatial weights.
+gdf.geometry = gdf.geometry.simplify(50, preserve_topology=True)
+gdf_boundary.geometry = gdf_boundary.geometry.simplify(50, preserve_topology=True)
+x0, y0, x1, y1 = gdf.total_bounds
+xmin, ymin, xmax, ymax = LONDON_BBOX
+london = gdf.cx[xmin:xmax, ymin:ymax]
 
 # Layout
 fig, axes = plt.subplots(
     3,
-    3,
-    figsize=(16 / 2.54, 12 / 2.54),
-    gridspec_kw={"height_ratios": [1.0, 0.20, 0.14]},
+    len(VARIABLES),
+    figsize=(18.3 / 2.54, 9 / 2.54),
+    gridspec_kw={"height_ratios": [1.0, 0.45, 0.24]},
 )
 fig.subplots_adjust(
     left=0.02,
     right=0.98,
-    top=0.98,
-    bottom=0.04,
-    wspace=0.02,
-    hspace=0.00,
+    top=0.91,
+    bottom=0.02,
+    wspace=0.04,
+    hspace=0.08,
 )
 
 # Plot
@@ -105,63 +72,41 @@ for i, (value_col, legend_title) in enumerate(VARIABLES):
     axleg.axis("off")
     axleg.set_xlim(0, 1)
     axleg.set_ylim(0, 1)
+    ax.set_title(f"{value_col}   {legend_title}", fontsize=8.75)
 
+    # Use the same national quartile cut points for the full map and London.
     scheme = mapclassify.Quantiles(gdf[value_col], k=4)
     bins = scheme.bins.tolist()
+    legend_labels = ["0"]
+    for lo, hi in zip(bins[:-1], bins[1:]):
+        if value_col == "IC":
+            legend_labels.append(f"{lo + 1:,.0f}–{hi:,.0f}")
+        else:
+            digits = 3 if value_col == "IP" else 2
+            lower = "0" if lo == 0 else f"{lo:,.{digits}f}"
+            legend_labels.append(f">{lower}–{hi:,.{digits}f}")
 
-    legend_labels = []
-    for j in range(4):
-        lo = bins[j - 1] if j > 0 else gdf[value_col].min()
-        hi = bins[j]
-        legend_labels.append(f"{lo:.2f} – {hi:.2f}")
-
-    gdf.plot(
-        column=value_col,
-        cmap=CMAP,
-        scheme="UserDefined",
-        classification_kwds={"bins": bins},
-        linewidth=0,
-        edgecolor="none",
-        ax=ax,
-    )
-
-    gdf_boundary.boundary.plot(ax=ax, linewidth=0.2, color=BOUNDARY_COLOR)
-    gdf_city.plot(ax=ax, markersize=4, color="red", zorder=3)
-
-    for _, r in gdf_city.iterrows():
-        if r["label_name"] == "London":
-            continue
-        x, y = r.geometry.x, r.geometry.y
-        dx, dy = manual_city_offsets.get(r["label_name"], (0, 0))
-        ax.text(x + LABEL_DX_BASE + dx, y + LABEL_DY_BASE + dy, r["label_name"], fontsize=4)
-
-    for _, r in labels_gdf.iterrows():
-        x, y = r.geometry.representative_point().coords[0]
-        dx, dy = OFFSETS.get(r["RGN21NM"], (0, 0))
-        ax.text(
-            x + dx,
-            y + dy,
-            r["RGN21NM"],
-            fontsize=5,
-            ha="center",
-            va="center",
-            fontweight="bold",
+    for frame, target in [(gdf, ax), (london, axins)]:
+        classes = np.searchsorted(bins, frame[value_col], side="left")
+        frame.plot(
+            color=CMAP(classes),
+            linewidth=0,
+            edgecolor="none",
+            antialiased=False,
+            rasterized=True,
+            ax=target,
+        )
+        gdf_boundary.boundary.plot(
+            ax=target, linewidth=0.2 if target is ax else 0.34,
+            color=BOUNDARY_COLOR, rasterized=True,
         )
 
+    ax.set_xlim(x0 - 9000, x1 + 9000)
+    ax.set_ylim(y0 - 9000, y1 + 9000)
+    ax.add_patch(Rectangle((xmin, ymin), xmax - xmin, ymax - ymin, fc="none", ec="#434348", lw=0.46))
+    ax.plot([516000, 616000], [18500, 18500], color="black", lw=0.75, marker="|", markersize=2)
+    ax.text(566000, 23500, "100 km", ha="center", va="bottom", fontsize=6.5)
     ax.axis("off")
-
-    xmin, ymin, xmax, ymax = LONDON_BBOX
-    gdf.cx[xmin:xmax, ymin:ymax].plot(
-        column=value_col,
-        cmap=CMAP,
-        scheme="UserDefined",
-        classification_kwds={"bins": bins},
-        linewidth=0,
-        edgecolor="none",
-        ax=axins,
-    )
-    gdf_boundary.cx[xmin:xmax, ymin:ymax].boundary.plot(ax=axins, lw=0.35, color=BOUNDARY_COLOR)
-    gdf_city.cx[xmin:xmax, ymin:ymax].plot(ax=axins, color="red", markersize=10, zorder=3)
 
     axins.set_xlim(xmin, xmax)
     axins.set_ylim(ymin, ymax)
@@ -177,40 +122,15 @@ for i, (value_col, legend_title) in enumerate(VARIABLES):
         va="top",
         fontsize=7,
         fontweight="bold",
+        bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.9, "pad": 1.3},
     )
 
-    xs = np.linspace(0.25, 0.85, len(CUSTOM_COLORS))
-    for c, lab, x in zip(CUSTOM_COLORS, legend_labels, xs):
-        axleg.add_patch(Rectangle((x, 0.55), 0.1, 0.1, transform=axleg.transAxes, color=c))
-        axleg.text(
-            x + 0.05,
-            0.2,
-            lab,
-            ha="center",
-            va="top",
-            transform=axleg.transAxes,
-            fontsize=8,
-            rotation=45,
-        )
-    axleg.text(
-        xs[0] - 0.15,
-        0.55,
-        legend_title,
-        ha="left",
-        va="center",
-        transform=axleg.transAxes,
-        fontsize=8,
-    )
-
-# Position adjustments
-MOVE_UP_INSET = 0.090
-MOVE_UP_LEG = 0.070
-for i in range(3):
-    for ax_, move in [(axes[1, i], MOVE_UP_INSET), (axes[2, i], MOVE_UP_LEG)]:
-        p = ax_.get_position()
-        ax_.set_position([p.x0, p.y0 + move, p.width, p.height])
+    for k, (color, label) in enumerate(zip(CUSTOM_COLORS, legend_labels)):
+        x, y = 0.02 + 0.40 * (k // 2), 0.73 - 0.50 * (k % 2)
+        axleg.add_patch(Rectangle((x, y - 0.10), 0.06, 0.20, transform=axleg.transAxes, color=color))
+        axleg.text(x + 0.075, y, label, ha="left", va="center", transform=axleg.transAxes, fontsize=6.9)
 
 # Save
-fig.savefig(OUT_PDF, bbox_inches="tight")
-fig.savefig(OUT_SVG, bbox_inches="tight")
+fig.savefig(OUT_PDF, dpi=450, bbox_inches="tight")
+fig.savefig(OUT_SVG, dpi=450, bbox_inches="tight")
 plt.show()

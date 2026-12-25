@@ -61,7 +61,10 @@ feature_map = {
 shap_vals = np.load(SHAP_PATH)
 X_raw = pd.read_csv(X_PATH)
 
-X = X_raw[list(feature_map.keys())].rename(columns=feature_map)
+# SHAP columns follow the model matrix, not the display order of the labels.
+if X_raw.shape != shap_vals.shape or set(X_raw.columns) != set(feature_map):
+    raise ValueError("SHAP values must match the seven validation features")
+X = X_raw.rename(columns=feature_map)
 
 # Sort features by mean |SHAP|
 mean_abs = np.abs(shap_vals).mean(axis=0)
@@ -89,10 +92,11 @@ norm = plt.Normalize(vmin, vmax)
 
 # SHAP beeswarm
 expl = shap.Explanation(values=shap_vals_sorted, data=X_sorted.values, feature_names=sorted_feats)
+np.random.seed(42)
 shap.plots.beeswarm(expl, color=custom_cmap, show=False, plot_size=None)
 
 fig = plt.gcf()
-fig.set_size_inches(10 / 2.54, 6 / 2.54)
+fig.set_size_inches(16 / 2.54, 6 / 2.54)
 main_ax = fig.axes[0]
 
 # Style the x=0 reference line
@@ -154,7 +158,7 @@ main_ax.set_xlabel("SHAP value", fontsize=8, labelpad=6, color="black")
 main_ax.tick_params(axis="both", which="major", width=0.5, length=2, labelsize=8, colors="black")
 
 # Right-side bar chart: mean |SHAP|
-ax_bar = divider.append_axes("right", size="26%", pad=0.30)
+ax_bar = divider.append_axes("right", size="65%", pad=0.30)
 y_pos = np.arange(len(sorted_feats))
 
 bars = ax_bar.barh(
@@ -165,7 +169,8 @@ bars = ax_bar.barh(
     height=0.60,
     linewidth=0.5,
 )
-ax_bar.invert_yaxis()
+ax_bar.set_ylim(main_ax.get_ylim()[::-1])
+ax_bar.set_xlim(0, max(0.183, mean_abs.max() + 0.031))
 
 xpad = float(df_imp["mean_abs_shap"].max()) * 0.02 if len(df_imp) else 0.0
 for bar, val in zip(bars, df_imp["mean_abs_shap"].values):

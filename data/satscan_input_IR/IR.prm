@@ -1,0 +1,201 @@
+[Input]
+CaseFile=IR.cas
+ControlFile=
+PrecisionCaseTimes=0
+StartDate=2000/1/1
+EndDate=2000/12/31
+PopulationFile=IR.pop
+CoordinatesFile=IR.geo
+UseGridFile=n
+GridFile=
+CoordinatesType=0
+
+[Analysis]
+AnalysisType=1
+ModelType=0
+ScanAreas=3
+TimeAggregationUnits=1
+TimeAggregationLength=1
+
+[Output]
+ResultsFile=IR.txt
+OutputGoogleEarthKML=n
+OutputShapefiles=n
+OutputCartesianGraph=y
+MostLikelyClusterEachCentroidASCII=y
+MostLikelyClusterEachCentroidDBase=n
+MostLikelyClusterCaseInfoEachCentroidASCII=y
+MostLikelyClusterCaseInfoEachCentroidDBase=n
+CensusAreasReportedClustersASCII=y
+CensusAreasReportedClustersDBase=n
+IncludeRelativeRisksCensusAreasASCII=y
+IncludeRelativeRisksCensusAreasDBase=n
+SaveSimLLRsASCII=y
+SaveSimLLRsDBase=n
+OutputGoogleMaps=n
+
+[Multiple Data Sets]
+MultipleDataSetsPurposeType=0
+DataSet1-Name=Data Set #1
+
+[Data Checking]
+StudyPeriodCheckType=0
+GeographicalCoordinatesCheckType=0
+
+[Locations Network]
+LocationsNetworkFilename=
+UseLocationsNetworkFile=n
+
+[Spatial Neighbors]
+UseNeighborsFile=n
+NeighborsFilename=
+UseMetaLocationsFile=n
+MetaLocationsFilename=
+MultipleCoordinatesType=0
+MultipleLocationsFile=
+
+[Spatial Window]
+MaxSpatialSizeInPopulationAtRisk=10
+UseMaxCirclePopulationFileOption=n
+MaxSpatialSizeInMaxCirclePopulationFile=50
+MaxCirclePopulationFile=
+UseDistanceFromCenterOption=n
+MaxSpatialSizeInDistanceFromCenter=1
+IncludePurelyTemporal=n
+SpatialWindowShapeType=0
+NonCompactnessPenalty=1
+IsotonicScan=0
+
+[Temporal Window]
+MinimumTemporalClusterSize=1
+MaxTemporalSizeInterpretation=0
+MaxTemporalSize=50
+IncludePurelySpatial=n
+IncludeClusters=0
+IntervalStartRange=2000/1/1,2000/12/31
+IntervalEndRange=2000/1/1,2000/12/31
+
+[Cluster Restrictions]
+RiskLimitHighClusters=n
+RiskThresholdHighClusters=1
+RiskLimitLowClusters=n
+RiskThresholdLowClusters=1
+MinimumCasesInLowRateClusters=0
+MinimumCasesInHighRateClusters=2
+
+[Space and Time Adjustments]
+TimeTrendAdjustmentType=0
+TimeTrendPercentage=0
+TimeStratifiedAdjLength=1
+TimeTrendType=0
+AdjustForWeeklyTrends=n
+SpatialAdjustmentType=0
+UseAdjustmentsByRRFile=n
+AdjustmentsByKnownRelativeRisksFilename=
+
+[Inference]
+PValueReportType=0
+EarlyTerminationThreshold=50
+ReportGumbel=n
+MonteCarloReps=999
+AdjustForEarlierAnalyses=n
+ProspectiveStartDate=2000/12/31
+IterativeScan=n
+IterativeScanMaxIterations=10
+IterativeScanMaxPValue=0.05
+
+[Cluster Drilldown]
+PerformStandardDrilldown=n
+PerformBernoulliDrilldown=n
+DrilldownMinimumClusterLocations=2
+DrilldownMinimumClusterCases=10
+DrilldownClusterCutoff=0.05
+
+[Miscellaneous Analysis]
+CalculateOliveira=n
+NumBootstrapReplications=1000
+OliveiraPvalueCutoff=0.05
+ProspectiveFrequencyType=0
+ProspectiveFrequency=1
+
+[Power Evaluation]
+PerformPowerEvaluation=n
+PowerEvaluationsMethod=0
+PowerEvaluationTotalCases=600
+CriticalValueType=0
+CriticalValue05=0
+CriticalValue01=0
+CriticalValue001=0
+PowerEstimationType=0
+NumberPowerReplications=1000
+AlternativeHypothesisFilename=
+PowerEvaluationsSimulationMethod=0
+PowerEvaluationsSimulationSourceFilename=
+ReportPowerEvaluationSimulationData=n
+PowerEvaluationsSimulationOutputFilename=
+
+[Spatial Output]
+LaunchMapViewer=n
+CompressKMLtoKMZ=n
+IncludeClusterLocationsKML=y
+ThresholdLocationsSeparateKML=1000
+ReportHierarchicalClusters=y
+CriteriaForReportingSecondaryClusters=0
+ReportGiniClusters=n
+GiniIndexClusterReportingType=0
+SpatialMaxima=1,2,3,4,5,6,8,10,12,15,20,25,30,40,50
+GiniIndexClustersPValueCutOff=0.05
+ReportGiniIndexCoefficents=n
+UseReportOnlySmallerClusters=n
+MaxSpatialSizeInPopulationAtRisk_Reported=50
+UseMaxCirclePopulationFileOption_Reported=n
+MaxSizeInMaxCirclePopulationFile_Reported=50
+UseDistanceFromCenterOption_Reported=n
+MaxSpatialSizeInDistanceFromCenter_Reported=1
+
+[Temporal Output]
+OutputTemporalGraphHTML=n
+TemporalGraphReportType=0
+TemporalGraphMostMLC=1
+TemporalGraphSignificanceCutoff=0.05
+
+[Other Output]
+CriticalValue=n
+ReportClusterRank=n
+PrintAsciiColumnHeaders=n
+ResultsTitle=
+CutoffClusterLinelistCSV=1
+
+[Line List]
+LineListIndividualCache=
+
+[Notifications]
+EmailAlwaysSummary=n
+EmailAlwaysRecipients=
+EmailCutoffSummary=n
+EmailCutoffRecipients=
+EmailCutoffValue=0.05
+EmailAttachResults=n
+EmailIncludeResults=n
+CustomEmail=n
+CustomEmailSubjectLine=SaTScan Results - <results-name>
+CustomEmailMessageBody=<summary-paragraph><linebreak><linebreak><location-paragraph><linebreak><linebreak><footer-paragraph>
+
+[Elliptic Scan]
+EllipseShapes=1.5,2,3,4,5
+EllipseAngles=4,6,9,12,15
+
+[Power Simulations]
+SimulatedDataMethodType=0
+SimulatedDataInputFilename=
+PrintSimulatedDataToFile=n
+SimulatedDataOutputFilename=
+
+[Run Options]
+NumberParallelProcesses=0
+SuppressWarnings=n
+LogRunToHistoryFile=n
+ExecutionType=0
+
+[System]
+Version=10.3.1

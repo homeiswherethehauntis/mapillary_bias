@@ -36,7 +36,7 @@ FEATURE_COLS = [
     "indicator_NS-SeC_unemployed",
     "indicator_NS-SeC_students",
 ]
-COORD_COLS = ["LAT", "LONG"]
+COORD_COLS = ["LSOA21CD", "BNG_E", "BNG_N", "LAT", "LONG"]
 
 GRID_RESOLUTION = 20
 MAX_ICE_CURVES_TO_PLOT = 100
@@ -96,7 +96,7 @@ def process_manual_ice(target_class: int, label: str):
     out_dir.mkdir(parents=True, exist_ok=True)
 
     manifest = {
-        "dataset": "IP",
+        "dataset": "IA",
         "label": label,
         "target_class": int(target_class),
         "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -161,7 +161,7 @@ def process_manual_ice(target_class: int, label: str):
 
         tmp_long = df_plot.copy()
         tmp_long["feature"] = feature
-        all_slopes_long.append(tmp_long[["LAT", "LONG", "feature", "slope"]])
+        all_slopes_long.append(tmp_long[COORD_COLS + ["feature", "slope"]])
 
         max_abs = np.nanmax(np.abs(df_plot["slope"].to_numpy()))
         vmin, vmax = (-max_abs, max_abs) if np.isfinite(max_abs) and max_abs > 0 else (-1e-9, 1e-9)
@@ -199,6 +199,8 @@ def process_manual_ice(target_class: int, label: str):
                 "avg_curve_min": float(np.min(avg_curve)),
                 "avg_curve_max": float(np.max(avg_curve)),
                 "slope_mean": float(np.nanmean(slopes)),
+                "positive_fraction": float(np.mean(slopes > 1e-12)),
+                "negative_fraction": float(np.mean(slopes < -1e-12)),
                 "slope_std": float(np.nanstd(slopes)),
                 "slope_min": float(np.nanmin(slopes)),
                 "slope_max": float(np.nanmax(slopes)),
