@@ -77,7 +77,7 @@ for i, (value_col, legend_title) in enumerate(VARIABLES):
     # Use the same national quartile cut points for the full map and London.
     scheme = mapclassify.Quantiles(gdf[value_col], k=4)
     bins = scheme.bins.tolist()
-    legend_labels = ["0"]
+    legend_labels = ["0.00–0.00"]
     for lo, hi in zip(bins[:-1], bins[1:]):
         if value_col == "IC":
             legend_labels.append(f"{lo + 1:,.0f}–{hi:,.0f}")
@@ -113,6 +113,7 @@ for i, (value_col, legend_title) in enumerate(VARIABLES):
     axins.set_aspect("equal", adjustable="box")
     axins.set_xticks([])
     axins.set_yticks([])
+    axins.set(xlabel="", ylabel="")
     axins.text(
         0.02,
         0.98,
@@ -126,9 +127,9 @@ for i, (value_col, legend_title) in enumerate(VARIABLES):
     )
 
     for k, (color, label) in enumerate(zip(CUSTOM_COLORS, legend_labels)):
-        x, y = 0.02 + 0.40 * (k // 2), 0.73 - 0.50 * (k % 2)
-        axleg.add_patch(Rectangle((x, y - 0.10), 0.06, 0.20, transform=axleg.transAxes, color=color))
-        axleg.text(x + 0.075, y, label, ha="left", va="center", transform=axleg.transAxes, fontsize=6.9)
+        x, y = 0.01 + 0.405 * (k // 2), 0.73 - 0.50 * (k % 2)
+        axleg.add_patch(Rectangle((x, y - 0.10), 0.055, 0.20, transform=axleg.transAxes, color=color))
+        axleg.text(x + 0.068, y, label, ha="left", va="center", transform=axleg.transAxes, fontsize=6.3)
 
 # Save
 fig.savefig(OUT_PDF, dpi=450, bbox_inches="tight")

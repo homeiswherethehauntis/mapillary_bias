@@ -17,6 +17,7 @@ OUTDIR = ROOT / "outputs" / "figures"
 OUTDIR.mkdir(parents=True, exist_ok=True)
 
 SHP_PATH = DATA_DIR / "LSOA_joined_remodeling_noShapeArea.shp"
+COL_TXT_PATH = DATA_DIR / "satscan_input_IP" / "IP.col.txt"
 CSV_PATH = DATA_DIR / "LSOA_revised.csv"
 BOUNDARY_PATH = DATA_DIR / "Regions_December_2021_EN_BFC_2022_-2718764585271217414" / "regions_wales_england.geojson"
 
@@ -25,12 +26,18 @@ OUT_SVG = OUTDIR / "fig_3_A_left.svg"
 OUT_TIF = OUTDIR / "fig_3_A_left.tiff"
 
 # Settings
-FIGSIZE = (6.1 / 2.54, 8.6 / 2.54)
+FIGSIZE = (5.94 / 2.54, 12.85 / 2.54)
 LSOA_CODE_COL = "LSOA21CD"
 CLASS_COL = "IP_class"
 ID_COL = "IP_cluster"
-FOCUS_IDS = [1, 2, 3, 5, 6, 9, 10, 11, 13, 14]
-LABEL_OFFSETS = {13: (11, 9)}
+# Inset bounds (west, east, south, north) and label positions in BNG kilometres.
+DETAIL = (378, 558, 235, 379)
+CORNER = (426, 482, 297.6, 336.8)
+LABEL_POSITIONS = {
+    1: (412, 179), 4: (600, 259), 5: (541, 143), 6: (398, 616),
+    8: (433, 536), 13: (578, 190), 14: (526, 405), 20: (440, 323),
+    25: (628, 151), 28: (485, 289), 31: (500, 283),
+}
 BOUNDARY_COLOR = "#4D4D4D"
 COLORS = {"low": "#BBD4CB", "unclassified": "#F4F4F4", "high": "#C1C2D2"}
 
@@ -55,9 +62,8 @@ xmin, ymin, xmax, ymax = gdf.total_bounds
 
 # Main map
 fig = plt.figure(figsize=FIGSIZE)
-main_ax = fig.add_axes([0.02, 0.19, 0.96, 0.67])
-fig.suptitle("A.  Population (IP)", fontsize=10.9, fontweight="bold")
-main_ax.set_title(f"{gdf[ID_COL].nunique()} significant clusters", fontsize=8.55)
+main_ax = fig.add_axes([0.02, 0.481, 0.96, 0.467])
+fig.suptitle("A. IP", y=0.970, va="center", fontsize=10.9, fontweight="bold", fontfamily="Arial")
 gdf.plot(
     ax=main_ax, color=gdf[CLASS_COL].map(COLORS), edgecolor="none",
     linewidth=0, antialiased=False, rasterized=True,
@@ -68,23 +74,56 @@ main_ax.set_ylim(ymin - 9000, ymax + 9000)
 main_ax.set_aspect("equal")
 main_ax.axis("off")
 
-# Anchor each selected ID inside a member LSOA near the centre of the cluster.
-for cid in FOCUS_IDS:
-    members = gdf.loc[gdf[ID_COL].eq(cid), "geometry"]
-    if members.empty:
-        raise ValueError(f"Missing cluster {cid}")
-    centre = members.centroid
-    weights = members.area
-    x = (centre.x * weights).sum() / weights.sum()
-    y = (centre.y * weights).sum() / weights.sum()
-    points = members.representative_point()
-    anchor = points.loc[((points.x - x) ** 2 + (points.y - y) ** 2).idxmin()]
-    offset = LABEL_OFFSETS.get(cid, (0, 0))
-    main_ax.annotate(
-        str(cid), (anchor.x, anchor.y), xytext=offset, textcoords="offset points",
-        ha="center", va="center", fontsize=7.25, fontweight="bold",
-        arrowprops={"arrowstyle": "-", "lw": 0.5} if offset != (0, 0) else None,
-        path_effects=[pe.withStroke(linewidth=1.1, foreground="white")],
+# Show crowded areas at a larger scale without leader lines.
+def draw_inset(parent, box, position, dashed=False):
+    left, right, bottom, top = [v * 1000 for v in box]
+    style = (0, (2.8, 2.3)) if dashed else "-"
+    parent.add_patch(mpatches.Rectangle(
+        (left, bottom), right - left, top - bottom, fill=False,
+        edgecolor="#434349", linewidth=0.51, linestyle=style, zorder=8,
+    ))
+    ax = fig.add_axes(position)
+    region = gdf.cx[left:right, bottom:top]
+    region.plot(
+        ax=ax, color=region[CLASS_COL].map(COLORS), edgecolor="none",
+        linewidth=0, antialiased=False, rasterized=True,
+    )
+    gdf_region.boundary.plot(ax=ax, color=BOUNDARY_COLOR, linewidth=0.23, rasterized=True)
+    ax.set_xlim(left, right)
+    ax.set_ylim(bottom, top)
+    ax.set_aspect("equal")
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.set(xlabel="", ylabel="")
+    for spine in ax.spines.values():
+        spine.set_visible(True)
+        spine.set_color("#434349")
+        spine.set_linewidth(0.51)
+        spine.set_linestyle(style)
+    return ax
+
+
+detail_ax = draw_inset(main_ax, DETAIL, [0.0595, 0.135, 0.881, 0.326])
+corner_ax = draw_inset(detail_ax, CORNER, [0.0595, 0.841, 0.295, 0.0955], dashed=True)
+
+# Label each significant cluster once, using the same IDs as the RR table.
+clusters = pd.read_csv(COL_TXT_PATH, sep=r"\s+", header=None, usecols=[0, 2, 3, 10])
+clusters = clusters.loc[clusters[10] <= 0.05].set_index(0)
+if not clusters.index.is_unique or set(clusters.index) != set(gdf[ID_COL].dropna()):
+    raise ValueError("Check significant cluster IDs against formal membership.")
+
+for cid, row in clusters.iterrows():
+    east, north = row[2] / 1000, row[3] / 1000
+    target = main_ax
+    for (west, east_edge, south, north_edge), ax in [(DETAIL, detail_ax), (CORNER, corner_ax)]:
+        if west < east < east_edge and south < north < north_edge:
+            target = ax
+    # Keep the label within the cluster when its scan centre is near an edge or another ID.
+    x, y = LABEL_POSITIONS.get(cid, (east, north))
+    target.text(
+        x * 1000, y * 1000, str(cid), ha="center", va="center", zorder=60,
+        fontsize=7.15 if target is main_ax else 6.6, fontweight="bold", fontfamily="Arial",
+        color="#19181E", path_effects=[pe.withStroke(linewidth=1.4, foreground="#FFFFFFEF")],
     )
 
 # Scale bar
@@ -105,9 +144,9 @@ main_ax.text(
 counts = gdf[CLASS_COL].value_counts()
 for k, (name, color) in enumerate(COLORS.items()):
     x = (k + 0.5) / 3
-    fig.add_artist(mpatches.Rectangle((x - 0.04, 0.145), 0.08, 0.02, transform=fig.transFigure, fc=color))
-    fig.text(x, 0.11, name.capitalize(), ha="center", va="center", fontsize=7.38)
-    fig.text(x, 0.06, f"{counts.get(name, 0):,}", ha="center", va="center", fontsize=8.15)
+    fig.add_artist(mpatches.Rectangle((x - 0.04, 0.096), 0.08, 0.0145, transform=fig.transFigure, fc=color))
+    fig.text(x, 0.076, name.capitalize(), ha="center", va="center", fontsize=7.38)
+    fig.text(x, 0.042, f"{counts.get(name, 0):,}", ha="center", va="center", fontsize=8.15)
 
 # Save outputs
 fig.savefig(OUT_PDF, dpi=450, bbox_inches="tight", pad_inches=0.02)
